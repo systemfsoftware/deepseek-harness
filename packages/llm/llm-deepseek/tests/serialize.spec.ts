@@ -361,6 +361,11 @@ describe('Messages request conversion', () => {
     expect(serialize(options(), capped, [user()], new Map(), () => undefined).max_tokens).toBe(321)
   })
 
+  it('sends a thinking budget below the output cap, never under the Messages minimum', () => {
+    expect(body([user()], { maxTokens: 8000 }).thinking).toEqual({ type: 'enabled', budget_tokens: 7999 })
+    expect(body([user()], { maxTokens: 200 }).thinking).toEqual({ type: 'enabled', budget_tokens: 1024 })
+  })
+
   it.each([
     [result()], [assistant([call()])], [assistant([call()]), user()],
     [assistant([call(), call()]), result()],

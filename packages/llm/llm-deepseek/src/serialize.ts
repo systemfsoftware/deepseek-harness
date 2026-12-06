@@ -149,10 +149,12 @@ export function serialize(
     throw new LlmError(`DeepSeek Messages does not support reasoning effort ${effort}`, 'UNSUPPORTED_REASONING_EFFORT')
   }
   const system = [options.system, historySystem].filter(Boolean).join('\n\n')
+  const maxTokens = options.maxTokens ?? model?.maxTokens ?? connection.maxTokens
   return {
     model: options.model, stream: true, messages,
-    max_tokens: options.maxTokens ?? model?.maxTokens ?? connection.maxTokens,
-    thinking: { type: effort === 'off' ? 'disabled' : 'enabled' },
+    max_tokens: maxTokens,
+    // DeepSeek ignores `budget_tokens`; Anthropic Messages gateways reject `enabled` without it.
+    thinking: effort === 'off' ? { type: 'disabled' } : { type: 'enabled', budget_tokens: thinkingBudget(maxTokens) },
     ...effort === 'off' ? {} : { output_config: { effort: effort as 'low' | 'high' | 'max' } },
     ...system.length === 0 ? {} : { system },
     ...options.temperature === undefined ? {} : { temperature: options.temperature },
@@ -166,4 +168,17 @@ export function serialize(
       })),
     },
   }
+}
+
+/** Anthropic Messages' smallest accepted thinking budget. */
+const MIN_THINKING_BUDGET = 1024
+
+/**
+ * The `budget_tokens` sent with enabled thinking: below the output cap as Anthropic Messages requires, and never under its
+ * minimum.
+ * @param maxTokens - the request's output cap.
+ * @returns the thinking budget for the request.
+ */
+function thinkingBudget(maxTokens: number): number {
+  return Math.max(MIN_THINKING_BUDGET, maxTokens - 1)
 }
