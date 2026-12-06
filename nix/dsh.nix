@@ -73,7 +73,6 @@ stdenv.mkDerivation (finalAttrs: {
 
   installPhase = ''
     runHook preInstall
-    pnpm install --offline --frozen-lockfile --ignore-scripts --prod --config.confirm-modules-purge=false
     mkdir -p $out/lib
     cp -a . $out/lib/dsh
     makeWrapper ${lib.getExe nodejs} $out/bin/dsh \
