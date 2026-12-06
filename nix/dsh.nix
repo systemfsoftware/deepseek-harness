@@ -1,0 +1,111 @@
+{
+  lib,
+  stdenv,
+  nodejs_26,
+  pnpm_11,
+  fetchPnpmDeps,
+  pnpmConfigHook,
+  python3,
+  makeWrapper,
+  patchelf,
+  bubblewrap,
+  rev ? null,
+}:
+
+let
+  nodejs = nodejs_26;
+  pnpm = pnpm_11.override { inherit nodejs; };
+  manifest = lib.importJSON ../apps/cli/package.json;
+  fork = lib.fileset.unions [
+    ../flake.nix
+    ../flake.lock
+    ../nix
+    ../.github
+    ../.mergify.yml
+  ];
+in
+assert lib.assertMsg (lib.versionAtLeast nodejs.version "26.13.1")
+  "dsh needs Node ^24.22.3 || >=26.13.1; nixpkgs nodejs_26 is ${nodejs.version}";
+stdenv.mkDerivation (finalAttrs: {
+  pname = "dsh";
+  inherit (manifest) version;
+
+  src = lib.fileset.toSource {
+    root = ../.;
+    fileset = lib.fileset.difference ../. fork;
+  };
+
+  pnpmDeps = fetchPnpmDeps {
+    inherit (finalAttrs) pname version src;
+    inherit pnpm;
+    fetcherVersion = 5;
+    hash = "sha256-vJvFe/ScJOZZuEtQ62mXnjub4dLqk7ADgtLboM5kbX4=";
+  };
+
+  nativeBuildInputs = [
+    nodejs
+    pnpm
+    pnpmConfigHook
+    python3
+    makeWrapper
+    patchelf
+  ];
+
+  env = {
+    DSH_TYPESCRIPT_COMPILER = "tsrs";
+    DSH_CLIENT_COMMIT_HASH = if rev == null then "0000000" else rev;
+    npm_config_manage_package_manager_versions = "false";
+    npm_config_nodedir = "${nodejs}";
+    npm_config_build_from_source = "true";
+  };
+
+  buildPhase = ''
+    runHook preBuild
+    pnpm rebuild esbuild node-pty
+    for tsrs in node_modules/.pnpm/@tsrs+linux-*-gnu@*/node_modules/@tsrs/*/tsrs; do
+      patchelf --set-interpreter "$(cat $NIX_CC/nix-support/dynamic-linker)" \
+        --set-rpath ${lib.makeLibraryPath [ stdenv.cc.cc.lib ]} "$tsrs"
+    done
+    pnpm run build:native-system
+    pnpm exec tsx scripts/compile-referenced-projects.ts host-libraries
+    runHook postBuild
+  '';
+
+  installPhase = ''
+    runHook preInstall
+    pnpm install --offline --frozen-lockfile --ignore-scripts --prod
+    mkdir -p $out/lib
+    cp -a . $out/lib/dsh
+    makeWrapper ${lib.getExe nodejs} $out/bin/dsh \
+      --add-flags $out/lib/dsh/apps/cli/lib/bin.js \
+      --prefix PATH : ${lib.makeBinPath [ bubblewrap ]}
+    runHook postInstall
+  '';
+
+  doInstallCheck = true;
+  installCheckPhase = ''
+    runHook preInstallCheck
+    export DSH_HOME=$(mktemp -d)
+    [ "$($out/bin/dsh --version)" = "${finalAttrs.version}" ]
+    $out/bin/dsh --profile headless --dump-config > /dev/null
+    lock=$(mktemp)
+    ${lib.getExe nodejs} --input-type=module -e "
+      import { createRequire } from 'node:module';
+      const require = createRequire('$out/lib/dsh/packages/session/session-persistence-jsonl/package.json');
+      const flock = await import(require.resolve('@deepseek-ai/node-addon-system/flock'));
+      console.log(Object.keys(flock));
+    " "$lock"
+    runHook postInstallCheck
+  '';
+
+  meta = {
+    description = "DeepSeek Harness CLI";
+    homepage = "https://github.com/systemfsoftware/deepseek-harness";
+    license = lib.licenses.mit;
+    mainProgram = "dsh";
+    platforms = [
+      "x86_64-linux"
+      "aarch64-linux"
+    ];
+  };
+})
