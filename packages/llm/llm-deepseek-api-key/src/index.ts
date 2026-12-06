@@ -51,7 +51,7 @@ export function apply(ctx: Context, config: Config): void {
       return await ctx.deepseekAuth.authorize({
         consumer: settingsNs, accepts: ['api-key'], billing: 'api-key', destination: { url: endpoint },
         connections: { 'api-key': { baseURL: connection.baseURL, reference: connection.apiKeyEnv } },
-        apiKeyHeaders: ['x-api-key'],
+        apiKeyHeaders: [connection.apiKeyHeader],
       })
     } catch (error) {
       if (error instanceof DeepSeekAuthError && error.code === 'INVALID_CREDENTIAL') {

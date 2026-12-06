@@ -28,3 +28,15 @@ it.each([
 ])('rejects %j', (options, message) => {
   expect(() => resolveAdapterOptions({ models: [{ id: 'custom' }], ...options })).toThrow(message)
 })
+
+it('sends the key in x-api-key unless the configuration names another header', () => {
+  expect(resolveAdapterOptions({}).apiKeyHeader).toBe('x-api-key')
+  expect(resolveAdapterOptions(plainOptions(Config({}))).apiKeyHeader).toBe('x-api-key')
+  expect(resolveAdapterOptions(plainOptions(Config({ apiKeyHeader: 'authorization' }))).apiKeyHeader).toBe('authorization')
+})
+
+it('rejects a header the API key cannot travel in', () => {
+  const apiKeyHeader = 'bearer'
+  expect(() => Config({ apiKeyHeader } as never))
+    .toThrow('$.apiKeyHeader expected "x-api-key" | "authorization" but got "bearer"')
+})

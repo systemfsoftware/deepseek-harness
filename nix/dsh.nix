@@ -73,11 +73,12 @@ stdenv.mkDerivation (finalAttrs: {
 
   installPhase = ''
     runHook preInstall
-    mkdir -p $out/lib
+    mkdir -p $out/bin $out/lib/dsh/apps/cli/bin
     cp -a . $out/lib/dsh
-    makeWrapper ${lib.getExe nodejs} $out/bin/dsh \
+    makeWrapper ${lib.getExe nodejs} $out/lib/dsh/apps/cli/bin/dsh \
       --add-flags $out/lib/dsh/apps/cli/lib/bin.js \
       --prefix PATH : ${lib.makeBinPath [ bubblewrap ]}
+    ln -s $out/lib/dsh/apps/cli/bin/dsh $out/bin/dsh
     runHook postInstall
   '';
 
@@ -87,6 +88,22 @@ stdenv.mkDerivation (finalAttrs: {
     export DSH_HOME=$(mktemp -d)
     [ "$($out/bin/dsh --version)" = "${finalAttrs.version}" ]
     $out/bin/dsh --profile headless --dump-config > /dev/null
+    entry=$(realpath "$out/bin/dsh")
+    package=$(dirname "$entry")
+    found=
+    for _ in 1 2 3 4; do
+      if [ -f "$package/package.json" ]; then
+        found=$package
+        break
+      fi
+      package=$(dirname "$package")
+    done
+    if [ -z "$found" ]; then
+      echo "dsh entry resolves to $entry, with no package.json within four parent directories" >&2
+      exit 1
+    fi
+    name=$(${lib.getExe nodejs} -p "require('$found/package.json').name")
+    test "$name" = "@deepseek-ai/dsh"
     lock=$(mktemp)
     ${lib.getExe nodejs} --input-type=module -e "
       import { createRequire } from 'node:module';

@@ -62,6 +62,16 @@ it('follows the official listing while the catalog is the built-in one', async (
   expect(diagnostics).toHaveBeenCalledExactlyOnceWith('[llm-deepseek-api-key]', expect.stringContaining('loaded 3 model(s), skipped 0 row(s)') as string)
 })
 
+it('sends the listing credential in the configured header', async () => {
+  const requests = officialListing(listing(FLASH))
+  const { ctx } = await host()
+  await ctx.plugin(DeepSeekAuth)
+  await ctx.plugin(ApiKey, { apiKeyHeader: 'authorization' })
+  expect(await ids(ctx)).toEqual(['deepseek-flash'])
+  expect(requests.map(request => [request.headers.get('authorization'), request.headers.get('x-api-key')]))
+    .toEqual([['Bearer fixture-api-key', null]])
+})
+
 it('advertises listed badges only while it follows the listing', async () => {
   const badge = { text: '1017', tone: 'info' }
   officialListing(listing({ ...FLASH, client_metadata: { 'deepseek-harness': { badge } } }, PRO))

@@ -2708,14 +2708,19 @@ export interface Config extends Omit<ProtocolConfig, 'models'>, ModelListingConf
 ## `@deepseek-ai/dsh-llm-deepseek-api-key`
 
 - `inject`: `llm` · `deepseekAuth`
-- `refs`: [`ModelListingConfig`](../packages/llm/llm-deepseek/src/index.ts) · [`ProtocolConfig`](../packages/llm/llm-deepseek/src/index.ts) · `Volatile` (`@deepseek-ai/cordis`)
-- `source`: [`packages/llm/llm-deepseek-api-key/src/config.ts:18`](../packages/llm/llm-deepseek-api-key/src/config.ts)
+- `refs`: [`DeepSeekApiKeyHeader`](subsystems/account.md) · [`ModelListingConfig`](../packages/llm/llm-deepseek/src/index.ts) · [`ProtocolConfig`](../packages/llm/llm-deepseek/src/index.ts) · `Volatile` (`@deepseek-ai/cordis`)
+- `source`: [`packages/llm/llm-deepseek-api-key/src/config.ts:21`](../packages/llm/llm-deepseek-api-key/src/config.ts)
 
 ```ts config-catalog
 /** Messages configuration with a per-request API-key reference. */
 export interface Config extends ProtocolConfig, ModelListingConfig {
   /** Credential reference resolved per request; defaults to DEEPSEEK_API_KEY. */
   apiKeyEnv: Volatile<string>
+  /**
+   * Request header carrying the API key on Messages, Files, and listing requests; `authorization` sends it as
+   * `Bearer <key>`. Defaults to `x-api-key`, the official API's header.
+   */
+  apiKeyHeader: Volatile<DeepSeekApiKeyHeader>
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-llm-deepseek-api-key -->
