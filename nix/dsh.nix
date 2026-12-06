@@ -1,6 +1,8 @@
 {
   lib,
   stdenv,
+  fetchurl,
+  autoPatchelfHook,
   nodejs_26,
   pnpm_11,
   fetchPnpmDeps,
@@ -16,6 +18,30 @@ let
   nodejs = nodejs_26;
   pnpm = pnpm_11.override { inherit nodejs; };
   manifest = lib.importJSON ../apps/cli/package.json;
+  # node-addon-require-builtin locates V8 accessors by symbol, which nixpkgs' stripped node lacks; dsh runs on the
+  # official release of the same version.
+  runtimeNode = stdenv.mkDerivation {
+    pname = "nodejs-official";
+    inherit (nodejs) version;
+    src = fetchurl {
+      x86_64-linux = {
+        url = "https://nodejs.org/dist/v${nodejs.version}/node-v${nodejs.version}-linux-x64.tar.xz";
+        hash = "sha256-nXHcF44V61kkfnrPyGOxrVAdDI/v++yB/3ddQ8+w6PE=";
+      };
+      aarch64-linux = {
+        url = "https://nodejs.org/dist/v${nodejs.version}/node-v${nodejs.version}-linux-arm64.tar.xz";
+        hash = "sha256-mQZBYttXXmpM93psNOoni0HVNYCAeHZuxuvYM5Fehys=";
+      };
+    }.${stdenv.hostPlatform.system};
+    nativeBuildInputs = [ autoPatchelfHook ];
+    buildInputs = [ stdenv.cc.cc.lib ];
+    dontStrip = true;
+    installPhase = ''
+      mkdir -p $out/bin
+      cp bin/node $out/bin/node
+    '';
+    meta.mainProgram = "node";
+  };
   fork = lib.fileset.unions [
     ../flake.nix
     ../flake.lock
@@ -75,7 +101,7 @@ stdenv.mkDerivation (finalAttrs: {
     runHook preInstall
     mkdir -p $out/bin $out/lib/dsh/apps/cli/bin
     cp -a . $out/lib/dsh
-    makeWrapper ${lib.getExe nodejs} $out/lib/dsh/apps/cli/bin/dsh \
+    makeWrapper ${lib.getExe runtimeNode} $out/lib/dsh/apps/cli/bin/dsh \
       --add-flags $out/lib/dsh/apps/cli/lib/bin.js \
       --prefix PATH : ${lib.makeBinPath [ bubblewrap ]}
     ln -s $out/lib/dsh/apps/cli/bin/dsh $out/bin/dsh
@@ -105,11 +131,13 @@ stdenv.mkDerivation (finalAttrs: {
     name=$(${lib.getExe nodejs} -p "require('$found/package.json').name")
     test "$name" = "@deepseek-ai/dsh"
     lock=$(mktemp)
-    ${lib.getExe nodejs} --input-type=module -e "
+    ${lib.getExe runtimeNode} --input-type=module -e "
       import { createRequire } from 'node:module';
       const require = createRequire('$out/lib/dsh/packages/session/session-persistence-jsonl/package.json');
       const flock = await import(require.resolve('@deepseek-ai/node-addon-system/flock'));
       console.log(Object.keys(flock));
+      const boot = createRequire('$out/lib/dsh/packages/boot/app-boot/package.json');
+      console.log(typeof boot('node-addon-require-builtin').requireBuiltin('internal/modules/cjs/loader').Module);
     " "$lock"
     runHook postInstallCheck
   '';
