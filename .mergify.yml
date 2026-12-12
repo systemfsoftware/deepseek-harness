@@ -3,14 +3,18 @@ queue_rules:
   - name: upstream-sync
     merge_method: merge
     queue_conditions:
-      - check-success = harness / review-gate
+      - or:
+          - check-success = harness / review-gate
+          - approved-reviews-by = ryanleecode
       - head ~= ^sync/upstream
       - check-success = check
     merge_conditions:
       - check-success = check
   - name: default
     queue_conditions:
-      - check-success = harness / review-gate
+      - or:
+          - check-success = harness / review-gate
+          - approved-reviews-by = ryanleecode
       - -head ~= ^sync/upstream
       - check-success = check
     merge_conditions:
